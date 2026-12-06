@@ -1,0 +1,12 @@
+**
+!delonko/
+!delonko/**
+!migrations/
+!migrations/**
+!tests/
+!tests/**
+!alembic.ini
+!requirements.txt
+!requirements-test.txt
+**/__pycache__/
+**/*.pyc
