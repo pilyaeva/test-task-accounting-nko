@@ -6,7 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from delonko.application import AccountingService, IncompleteReport, ReportAlreadyApproved, ReportState
+from delonko.application.errors import IncompleteReport, ReportAlreadyApproved
+from delonko.application.report_service import ReportService
+from delonko.application.repositories import ReportState
 from delonko.domain import (
     APPROVED, DRAFT, IndicatorDetails, ProjectCard, ReportEvent, ReportIndicator,
     calculate_completeness, calculate_deviation, summarize,
@@ -79,7 +81,7 @@ class ReportRepository:
 
 def test_submit_rejects_89_percent():
     repository = ReportRepository(89)
-    service = AccountingService(repository.transaction, frozenset())
+    service = ReportService(repository.transaction)
     with pytest.raises(IncompleteReport):
         service.submit_report(1)
     assert repository.report == ReportState(DRAFT, 89)
@@ -87,13 +89,13 @@ def test_submit_rejects_89_percent():
 
 def test_submit_approves_90_percent():
     repository = ReportRepository(90)
-    service = AccountingService(repository.transaction, frozenset())
+    service = ReportService(repository.transaction)
     assert service.submit_report(1) == repository.report == ReportState(APPROVED, 90)
 
 
 def test_duplicate_submit_conflicts():
     repository = ReportRepository(90)
-    service = AccountingService(repository.transaction, frozenset())
+    service = ReportService(repository.transaction)
     service.submit_report(1)
     with pytest.raises(ReportAlreadyApproved):
         service.submit_report(1)

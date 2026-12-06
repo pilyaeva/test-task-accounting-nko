@@ -3,7 +3,7 @@ from datetime import date
 
 from sqlalchemy import Connection, insert, select, update
 
-from delonko.application import ProjectChange, ProjectValue
+from delonko.application.repositories import ProjectChange, ProjectValue
 from delonko.domain import ProjectCard
 from delonko.infrastructure.schema import project_change_history, projects
 

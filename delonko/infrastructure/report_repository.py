@@ -2,7 +2,7 @@ from datetime import date
 
 from sqlalchemy import Connection, RowMapping, insert, select, update
 
-from delonko.application import ReportDraft, ReportSnapshot, ReportState
+from delonko.application.repositories import ReportDraft, ReportSnapshot, ReportState
 from delonko.domain import APPROVED, DRAFT, IndicatorDetails, ReportEvent, ReportIndicator
 from delonko.infrastructure.schema import event_attachments, event_participants, events, indicators, reports
 

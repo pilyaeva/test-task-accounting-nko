@@ -11,7 +11,8 @@ import pytest
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.sql.dml import Insert, Update
 
-from delonko.application import AccountingService
+from delonko.application.event_service import EventService
+from delonko.application.project_service import ProjectService
 from delonko.domain import Attachment, EventDetails, Participant, ProjectCard
 from delonko.infrastructure.config import database_url, participant_categories
 from delonko.infrastructure.repository import Database
@@ -179,17 +180,17 @@ def test_failed_related_write_rolls_back(project_id, engine, statement, table, o
         if isinstance(clause, statement) and clause.table.name == table.name:
             raise RuntimeError("Искусственная ошибка записи")
 
-    service = AccountingService(Database(engine).transaction, participant_categories())
+    transaction = Database(engine).transaction
     event.listen(engine, "before_execute", fail_write)
     try:
         with pytest.raises(RuntimeError, match="Искусственная ошибка записи"):
             if operation == "event":
-                service.create_event(project_id, EventDetails(
+                EventService(transaction, participant_categories()).create_event(project_id, EventDetails(
                     "Встреча", date(2026, 9, 10), None, "Описание",
                     [Participant(**PERSON)], [Attachment(**ATTACHMENT)],
                 ))
             else:
-                service.update_project(project_id, ProjectCard(
+                ProjectService(transaction).update_project(project_id, ProjectCard(
                     "Новое название", PROJECT["fpg_grant_id"], date(2026, 9, 10),
                     date(2026, 9, 20), 5, None,
                 ))

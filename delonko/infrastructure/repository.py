@@ -3,7 +3,7 @@ from typing import Iterator
 
 from sqlalchemy import Engine
 
-from delonko.application import Repositories
+from delonko.application.repositories import Repositories
 from delonko.infrastructure.event_repository import SqlEventRepository
 from delonko.infrastructure.project_repository import SqlProjectRepository
 from delonko.infrastructure.report_repository import SqlReportRepository

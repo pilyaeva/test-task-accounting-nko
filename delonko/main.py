@@ -6,9 +6,10 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import create_engine
 
 from delonko.api.routes import router
-from delonko.application import (
-    AccountingService, IncompleteReport, NotFound, ReportAlreadyApproved, UnknownCategory,
-)
+from delonko.application.errors import IncompleteReport, NotFound, ReportAlreadyApproved, UnknownCategory
+from delonko.application.event_service import EventService
+from delonko.application.project_service import ProjectService
+from delonko.application.report_service import ReportService
 from delonko.infrastructure.config import database_url, participant_categories
 from delonko.infrastructure.repository import Database
 
@@ -26,7 +27,10 @@ async def lifespan(app: FastAPI):
         database_url(), isolation_level="READ COMMITTED", pool_pre_ping=True, hide_parameters=True,
     )
     try:
-        app.state.accounting = AccountingService(Database(engine).transaction, participant_categories())
+        transaction = Database(engine).transaction
+        app.state.project_service = ProjectService(transaction)
+        app.state.event_service = EventService(transaction, participant_categories())
+        app.state.report_service = ReportService(transaction)
         yield
     finally:
         engine.dispose()

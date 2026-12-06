@@ -2,7 +2,7 @@ from dataclasses import asdict
 
 from sqlalchemy import Connection, func, insert, select
 
-from delonko.application import EventListing
+from delonko.application.repositories import EventListing
 from delonko.domain import EventDetails, IndicatorDetails
 from delonko.infrastructure.schema import event_attachments, event_participants, events, indicators
 
