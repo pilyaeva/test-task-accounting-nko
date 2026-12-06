@@ -2,6 +2,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
@@ -67,7 +68,7 @@ class ReportRepository:
 
     @contextmanager
     def transaction(self, *, consistent_snapshot=False):
-        yield self
+        yield SimpleNamespace(reports=self)
 
     def lock_report(self, report_id):
         return self.report

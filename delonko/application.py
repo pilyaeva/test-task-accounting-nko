@@ -81,7 +81,7 @@ class ReportState:
     completeness_pct: int
 
 
-class Repository(Protocol):
+class ProjectRepository(Protocol):
     def create_project(self, card: ProjectCard) -> int: ...
     def project_exists(self, project_id: int) -> bool: ...
     def get_project(self, project_id: int) -> ProjectCard | None: ...
@@ -89,23 +89,36 @@ class Repository(Protocol):
     def update_project(
         self, project_id: int, card: ProjectCard, changes: list[ProjectChange],
     ) -> None: ...
+
+
+class EventRepository(Protocol):
     def create_event(self, project_id: int, event: EventDetails) -> tuple[int, int]: ...
     def list_events(self, project_id: int) -> list[EventListing]: ...
     def event_belongs_to_project(self, project_id: int, event_id: int) -> bool: ...
     def create_indicator(self, indicator: IndicatorDetails) -> int: ...
+
+
+class ReportRepository(Protocol):
     def report_source(
         self, project_id: int, start: date, end: date,
-    ) -> tuple[ProjectCard | None, list[ReportEvent], list[ReportIndicator]]: ...
+    ) -> tuple[list[ReportEvent], list[ReportIndicator]]: ...
     def create_report(self, draft: ReportDraft) -> ReportSnapshot: ...
     def get_report(self, report_id: int) -> ReportSnapshot | None: ...
     def lock_report(self, report_id: int) -> ReportState | None: ...
     def approve_report(self, report_id: int) -> None: ...
 
 
+@dataclass(frozen=True)
+class Repositories:
+    projects: ProjectRepository
+    events: EventRepository
+    reports: ReportRepository
+
+
 class Transaction(Protocol):
     def __call__(
         self, *, consistent_snapshot: bool = False,
-    ) -> AbstractContextManager[Repository]: ...
+    ) -> AbstractContextManager[Repositories]: ...
 
 
 class Accounting(Protocol):
@@ -132,19 +145,19 @@ class AccountingService:
         self.participant_categories = participant_categories
 
     def create_project(self, card: ProjectCard) -> int:
-        with self.transaction() as repository:
-            return repository.create_project(card)
+        with self.transaction() as repositories:
+            return repositories.projects.create_project(card)
 
     def get_project(self, project_id: int) -> ProjectCard:
-        with self.transaction() as repository:
-            card = repository.get_project(project_id)
+        with self.transaction() as repositories:
+            card = repositories.projects.get_project(project_id)
             if card is None:
                 raise NotFound("Проект не найден")
             return card
 
     def update_project(self, project_id: int, card: ProjectCard) -> None:
-        with self.transaction() as repository:
-            previous = repository.lock_project(project_id)
+        with self.transaction() as repositories:
+            previous = repositories.projects.lock_project(project_id)
             if previous is None:
                 raise NotFound("Проект не найден")
 
@@ -156,58 +169,59 @@ class AccountingService:
                 if old != new:
                     changes.append(ProjectChange(field.name, old, new, timestamp))
             if changes:
-                repository.update_project(project_id, card, changes)
+                repositories.projects.update_project(project_id, card, changes)
 
     def create_event(self, project_id: int, event: EventDetails) -> tuple[int, int]:
         for index, participant in enumerate(event.participants):
             if participant.category not in self.participant_categories:
                 raise UnknownCategory(index)
-        with self.transaction() as repository:
-            if not repository.project_exists(project_id):
+        with self.transaction() as repositories:
+            if not repositories.projects.project_exists(project_id):
                 raise NotFound("Проект не найден")
-            return repository.create_event(project_id, event)
+            return repositories.events.create_event(project_id, event)
 
     def list_events(self, project_id: int) -> list[EventListing]:
-        with self.transaction(consistent_snapshot=True) as repository:
-            if not repository.project_exists(project_id):
+        with self.transaction(consistent_snapshot=True) as repositories:
+            if not repositories.projects.project_exists(project_id):
                 raise NotFound("Проект не найден")
-            return repository.list_events(project_id)
+            return repositories.events.list_events(project_id)
 
     def create_indicator(
         self, project_id: int, indicator: IndicatorDetails,
     ) -> tuple[int, Decimal | None, str | None]:
-        with self.transaction() as repository:
-            if not repository.event_belongs_to_project(project_id, indicator.event_id):
+        with self.transaction() as repositories:
+            if not repositories.events.event_belongs_to_project(project_id, indicator.event_id):
                 raise NotFound("Мероприятие проекта не найдено")
             deviation, warning = calculate_deviation(indicator.value, indicator.target_value)
-            return repository.create_indicator(indicator), deviation, warning
+            return repositories.events.create_indicator(indicator), deviation, warning
 
     def create_report(self, project_id: int, start: date, end: date) -> ReportSnapshot:
-        with self.transaction(consistent_snapshot=True) as repository:
-            project, events, indicators = repository.report_source(project_id, start, end)
+        with self.transaction(consistent_snapshot=True) as repositories:
+            project = repositories.projects.get_project(project_id)
             if project is None:
                 raise NotFound("Проект не найден")
+            events, indicators = repositories.reports.report_source(project_id, start, end)
             draft = ReportDraft(
                 project_id, start, end, summarize(indicators),
                 calculate_completeness(project, events, indicators),
             )
-            return repository.create_report(draft)
+            return repositories.reports.create_report(draft)
 
     def get_report(self, report_id: int) -> ReportSnapshot:
-        with self.transaction() as repository:
-            report = repository.get_report(report_id)
+        with self.transaction() as repositories:
+            report = repositories.reports.get_report(report_id)
             if report is None:
                 raise NotFound("Отчёт не найден")
             return report
 
     def submit_report(self, report_id: int) -> ReportState:
-        with self.transaction() as repository:
-            report = repository.lock_report(report_id)
+        with self.transaction() as repositories:
+            report = repositories.reports.lock_report(report_id)
             if report is None:
                 raise NotFound("Отчёт не найден")
             if report.status == APPROVED:
                 raise ReportAlreadyApproved("Отчёт уже утверждён")
             if report.completeness_pct < APPROVAL_THRESHOLD:
                 raise IncompleteReport("Для утверждения отчёта нужна полнота не менее 90%")
-            repository.approve_report(report_id)
+            repositories.reports.approve_report(report_id)
             return ReportState(APPROVED, report.completeness_pct)
